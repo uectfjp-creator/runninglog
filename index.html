@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Running Log</title>
+<meta name="apple-mobile-web-app-title" content="Running Log">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#EAEAEA">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<style>
+  :root { --bg: #EAEAEA; --ink: #252A34; --sub: #5C6270; --hot: #FF2E63;
+          --raise: 8px 8px 18px rgba(37, 42, 52, .17), -8px -8px 18px rgba(255, 255, 255, .95); }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink);
+         font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif; line-height: 1.7; }
+  main { max-width: 420px; margin: 0 auto; padding: 48px 22px 40px; }
+  .logo { display: block; width: 96px; height: 96px; margin: 0 auto 18px; border-radius: 29px; box-shadow: var(--raise); }
+  h1 { text-align: center; font-size: 26px; margin: 0 0 24px; letter-spacing: .02em; }
+  .card { background: var(--bg); border-radius: 24px; box-shadow: var(--raise); padding: 20px 20px 18px; }
+  h2 { font-size: 16px; margin: 0 0 8px; }
+  ol { margin: 0 0 12px; padding-left: 1.3em; }
+  li { margin: 4px 0; }
+  b { color: var(--hot); }
+  .note { font-size: 13px; color: var(--sub); margin: 12px 0 0; }
+  .btn { display: block; margin-top: 18px; padding: 13px; border-radius: 22px; text-align: center; text-decoration: none;
+         font-weight: 700; color: var(--hot); background: var(--bg); box-shadow: var(--raise); }
+</style>
+</head>
+<body>
+<main>
+  <img class="logo" src="icon-192.png" alt="">
+  <h1>Running Log</h1>
+
+  <div class="card" id="add" hidden>
+    <h2>ホーム画面に追加してください</h2>
+    <p style="margin:0 0 6px">iPhone（Safari）</p>
+    <ol>
+      <li>画面の下（または上）の <b>共有ボタン</b>（四角から上向きの矢印）を押す</li>
+      <li><b>「ホーム画面に追加」</b>を押す（見つからないときは下にスクロール）</li>
+      <li>右上の<b>「追加」</b>を押す</li>
+    </ol>
+    <p style="margin:0 0 6px">Android（Chrome）</p>
+    <ol>
+      <li>右上の <b>︙</b> を押す</li>
+      <li><b>「ホーム画面に追加」</b>→<b>「追加」</b>を押す</li>
+    </ol>
+    <p class="note">追加した Running Log のアイコンから開くと、合言葉なしで入れます。このページのアドレスには自分専用の鍵が入っているので、人に送らないでください。</p>
+    <a class="btn" id="open" href="#">いまは Running Log を開く</a>
+  </div>
+
+  <div class="card" id="bad" hidden>
+    <h2>このページは入口です</h2>
+    <p style="margin:0">Running Log の設定画面の「ホーム画面に追加する」から開いてください。</p>
+  </div>
+</main>
+<script>
+// Running Log の入口ページ。ホーム画面のアイコンから開くと、すぐ Running Log（Google Apps Script）へ移る。
+//   ?d=デプロイのID&k=自分専用の鍵        → Running Log へ（…/exec?me=鍵）
+//   ?d=…&k=…&add=1                       → ホーム画面に追加する案内を出す（アドレスから add=1 を外しておく）
+(function () {
+  var q = new URLSearchParams(location.search);
+  var d = q.get('d') || '', k = q.get('k') || '';
+  var okD = /^[A-Za-z0-9_-]{20,140}$/.test(d), okK = /^[0-9a-f]{64}$/.test(k);
+  var target = okD ? 'https://script.google.com/macros/s/' + d + '/exec' + (okK ? '?me=' + k : '') : '';
+  if (target && q.get('add') === '1') {
+    history.replaceState(null, '', location.pathname + '?d=' + d + (okK ? '&k=' + k : ''));
+    document.getElementById('open').href = target;
+    document.getElementById('add').hidden = false;
+    return;
+  }
+  if (target) { location.replace(target); return; }
+  document.getElementById('bad').hidden = false;
+})();
+</script>
+</body>
+</html>
