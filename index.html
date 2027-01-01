@@ -38,6 +38,10 @@
   .note { font-size: 13px; color: var(--sub); margin: 12px 0 0; }
   .btn { display: block; margin-top: 18px; padding: 13px; border-radius: 22px; text-align: center; text-decoration: none;
          font-weight: 700; color: var(--hot); background: var(--bg); box-shadow: var(--raise); }
+  .alt { margin: 22px 0 0; padding-top: 14px; border-top: 1px solid rgba(37, 42, 52, .15); font-size: 14px; }
+  .alt a { color: var(--ink); font-weight: 700; }
+  #frame { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bg); }
+  body.framed { overflow: hidden; }
 </style>
 </head>
 <body>
@@ -59,6 +63,8 @@
     </ol>
     <p class="note">追加した Running Log のアイコンから開くと、合言葉なしで入れます。このページのアドレスには自分専用の鍵が入っているので、人に送らないでください。</p>
     <a class="btn" id="open" href="#">いまは Running Log を開く</a>
+    <p class="alt" id="alt">「現在、ファイルを開くことができません」と出るときは、<a id="altOpen" href="#">別の開き方で開く</a></p>
+    <p class="alt" id="altOn" hidden>「別の開き方」で追加します。次からも、この開き方で開きます。</p>
   </div>
 
   <div class="card" id="bad" hidden>
@@ -72,26 +78,59 @@
 // Running Log の入口ページ。ホーム画面のアイコンから開くと、すぐ Running Log（Google Apps Script）へ移る。
 //   ?d=デプロイのID&k=自分専用の鍵        → Running Log へ（…/exec?me=鍵）
 //   ?d=…&k=…&add=1                       → ホーム画面に追加する案内を出す（アドレスから add=1 を外しておく）
+//   ?d=…&k=…&f=1                         → 別の開き方：移らずに、このページの中の枠に出す。
+//       Google アカウントに複数ログインしていると、Google が Running Log を開けないことがある。
+//       枠の中には Google のログイン情報が届かないので、そのときも開ける。
 (function () {
   var q = new URLSearchParams(location.search);
-  var d = q.get('d') || '', k = q.get('k') || '';
-  var okD = /^[A-Za-z0-9_-]{20,140}$/.test(d), okK = /^[0-9a-f]{64}$/.test(k);
-  var target = okD ? 'https://script.google.com/macros/s/' + d + '/exec' + (okK ? '?me=' + k : '') : '';
-  if (target && q.get('add') === '1') {
-    history.replaceState(null, '', location.pathname + '?d=' + d + (okK ? '&k=' + k : ''));
-    document.getElementById('open').href = target;
-    document.getElementById('add').hidden = false;
+  var d = q.get('d') || '', k = q.get('k') || '', f = q.get('f') === '1';
+  var okD = /^[A-Za-z0-9_-]{20,140}$/.test(d), KEY = /^[0-9a-f]{64}$/, okK = KEY.test(k);
+  var target = okD ? 'https://script.google.com/macros/s/' + d + '/exec' : '';
+  var here = function (key, frame) { return location.pathname + '?d=' + d + (key ? '&k=' + key : '') + (frame ? '&f=1' : ''); };
+  var el = function (id) { return document.getElementById(id); };
+  if (!target) { el('bad').hidden = false; return; }
+
+  if (q.get('add') === '1') {
+    history.replaceState(null, '', here(okK ? k : '', f));
+    el('open').href = f ? here(okK ? k : '', true) : target + (okK ? '?me=' + k : '');
+    el('altOpen').href = here(okK ? k : '', true);
+    el('alt').hidden = f;
+    el('altOn').hidden = !f;
+    el('add').hidden = false;
     return;
   }
-  if (target) {
-    // 習字を出してから移る（描くのを待つのは一瞬だけ。次の画面が届くまでの1〜3秒、この画面が見えている）
-    document.body.className = 'opening';
-    var gone = false, go = function () { if (!gone) { gone = true; location.replace(target); } };
-    requestAnimationFrame(function () { requestAnimationFrame(go); });
-    setTimeout(go, 150);   // 画面が裏にあるときなど、描く合図が来なくても移る
+
+  if (f) {
+    // 鍵は、アドレスになければ、この端末に前に覚えた分を使う（デプロイのIDごとに分ける。ほかのアプリには渡さない）
+    var LS = 'rl_key:' + d;
+    if (!okK) { try { k = localStorage.getItem(LS) || ''; } catch (e) { k = ''; } okK = KEY.test(k); }
+    var fr = document.createElement('iframe');
+    fr.id = 'frame';
+    fr.title = 'Running Log';
+    fr.setAttribute('credentialless', '');   // Chrome・Edge・Android：Google のログイン情報を送らない（Safari・Firefox は、もともと枠の中に送らない）
+    fr.setAttribute('allow', 'clipboard-write');
+    fr.src = target + '?f=1' + (okK ? '&me=' + k : '');
+    // 申請・ログインしたときに、枠の中から自分専用の鍵が届く → アドレスとこの端末に覚えておく
+    window.addEventListener('message', function (e) {
+      if (!/^https:\/\/[a-z0-9-]+\.googleusercontent\.com$/.test(e.origin) || !e.data || e.data.rl !== 'key') return;
+      var w = e.source, n = 0;
+      while (w && w !== fr.contentWindow && n++ < 5) w = w === w.parent ? null : w.parent;
+      if (w !== fr.contentWindow) return;
+      var key = KEY.test(String(e.data.k)) ? String(e.data.k) : '';
+      history.replaceState(null, '', here(key, true));
+      try { if (key) localStorage.setItem(LS, key); else localStorage.removeItem(LS); } catch (x) { /* 覚えられなくても使える */ }
+    });
+    document.body.className = 'framed opening';
+    document.body.appendChild(fr);
     return;
   }
-  document.getElementById('bad').hidden = false;
+
+  // 習字を出してから移る（描くのを待つのは一瞬だけ。次の画面が届くまでの1〜3秒、この画面が見えている）
+  target += okK ? '?me=' + k : '';
+  document.body.className = 'opening';
+  var gone = false, go = function () { if (!gone) { gone = true; location.replace(target); } };
+  requestAnimationFrame(function () { requestAnimationFrame(go); });
+  setTimeout(go, 150);   // 画面が裏にあるときなど、描く合図が来なくても移る
 })();
 </script>
 </body>
